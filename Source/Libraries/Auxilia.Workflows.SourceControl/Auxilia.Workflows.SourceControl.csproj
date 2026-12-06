@@ -6,7 +6,7 @@
   </PropertyGroup>
   <PropertyGroup Label="Packaging">
     <PackageId>Auxilia.Workflows.SourceControl</PackageId>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Authors>Felix Klakow</Authors>
     <Description>The source-control contracts of the Auxilia workflow SDK: RequiresSourceControl, the ISourceControlAccess / ISourceControlWriteAccess capabilities, their policy guards and MCP tools, and the sandboxed git runner. Reference it from a workflow that works on a repository.</Description>
     <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>
