@@ -150,6 +150,36 @@ public sealed class AgentContainmentTests
         Assert.That(upstream.Requests.Single().ContentType, Is.EqualTo("application/x-git-receive-pack-request"));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Gateway_AllowedPush_AlwaysDeclaresItsLengthUpstream(bool clientSendsChunked)
+    {
+        // The run's egress gateway refuses a plain-http body that declares no length — and git
+        // streams large packs chunked. Either way the remote gets the exact bytes, with a length.
+        var upstream = new RecordingUpstream();
+        await using var gateway = GitPushGateway.Start(
+            new Dictionary<string, Uri> { ["MAIN"] = new("http://bot:t@git.example.invalid/repo.git") },
+            NullLogger.Instance, upstream);
+        using var _ = ActionGate.Register(new FixedApprover(ActionDecision.Allow));
+        using var client = new HttpClient();
+        var body = PushBody($"{OldId} {NewId} refs/heads/main report-status")
+            .Concat(Enumerable.Range(0, 300_000).Select(i => (byte)i)).ToArray();
+        using var request = new HttpRequestMessage(HttpMethod.Post, gateway.LocalUrlFor("MAIN") + "/git-receive-pack")
+        {
+            Content = new ByteArrayContent(body),
+        };
+        request.Headers.TransferEncodingChunked = clientSendsChunked;
+
+        var response = await client.SendAsync(request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(upstream.DeclaredLengths.Single(), Is.EqualTo(body.Length));
+            Assert.That(upstream.Requests.Single().Body, Is.EqualTo(body));
+        });
+    }
+
     [Test]
     public async Task SessionApprover_AutoAllow_AllowsAndRecords()
     {
@@ -235,8 +265,13 @@ public sealed class AgentContainmentTests
     {
         public List<(string Uri, string? Authorization, byte[] Body, string? ContentType)> Requests { get; } = [];
 
+        /// <summary>The length each request declared; null = it declared none (a chunked body).</summary>
+        public List<long?> DeclaredLengths { get; } = [];
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            DeclaredLengths.Add(request.Headers.TransferEncodingChunked == true
+                ? null : request.Content?.Headers.ContentLength);
             var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(ct);
             Requests.Add((request.RequestUri!.ToString(), request.Headers.Authorization?.ToString(), body,
                 request.Content?.Headers.ContentType?.ToString()));

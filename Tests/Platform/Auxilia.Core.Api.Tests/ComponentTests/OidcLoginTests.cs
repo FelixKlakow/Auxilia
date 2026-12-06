@@ -68,6 +68,18 @@ public sealed class OidcLoginTests : CoreApiComponentTestBase
     }
 
     [Test]
+    public async Task SignIn_OfAPersonInNoGroup_GetsTheDefaultRoleMappedForEveryone()
+    {
+        await SeedMappingAsync(Auxilia.Core.Contracts.GroupMappingClaims.Everyone, BuiltInRoles.User);
+
+        var me = await (await SignInAsync(Factory.CreateClient(), "sub-new", "New Person"))
+            .Content.ReadFromJsonAsync<MeResponse>();
+
+        Assert.That(me!.Roles, Is.EqualTo(new[] { BuiltInRoles.User }),
+            "The first interactive sign-in creates the account with the role set for everyone.");
+    }
+
+    [Test]
     public async Task SignIn_SameSubjectTwice_ResolvesTheSamePrincipal()
     {
         var first = await (await SignInAsync(Factory.CreateClient(), "sub-1")).Content.ReadFromJsonAsync<MeResponse>();

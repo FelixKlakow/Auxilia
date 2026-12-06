@@ -695,6 +695,9 @@ public sealed class CoreClient : ICoreClient
     public Task<PrincipalDto> CreateHumanPrincipalAsync(CreateHumanPrincipalRequest request, CancellationToken ct = default)
         => PostAsync<CreateHumanPrincipalRequest, PrincipalDto>("/api/principals", request, ct);
 
+    public Task<PrincipalDto> CreateExternalPrincipalAsync(CreateExternalPrincipalRequest request, CancellationToken ct = default)
+        => PostAsync<CreateExternalPrincipalRequest, PrincipalDto>("/api/principals/external", request, ct);
+
     public Task<CreatedApiKeyPrincipal> CreateApiKeyPrincipalAsync(CreateApiKeyPrincipalRequest request, CancellationToken ct = default)
         => PostAsync<CreateApiKeyPrincipalRequest, CreatedApiKeyPrincipal>("/api/principals/ai", request, ct);
 

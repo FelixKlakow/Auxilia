@@ -307,6 +307,28 @@ sequenceDiagram
   last sign-in or token reported them. More than about 200 groups (the directory then sends an
   overage marker instead) are read from Microsoft Graph on the person's behalf — that needs
   `Oidc:ClientSecret`, `Oidc:EnableDelegation=true` and Graph `GroupMember.Read.All` consented.
+- **Nobody has to create accounts.** A person's first sign-in — interactive with their Microsoft
+  account, or their first token — creates their principal. What they may do from that moment is
+  what the administrator set up ONCE: a group → role mapping for an Entra group ("members of
+  this group are Users"), or the mapping of `*` (`GroupMappingClaims.Everyone`) — every person of
+  the directory gets that role, with no group at all (any role but Administrator). A person
+  covered by neither still gets a principal, but one that may do nothing. A changed mapping
+  reaches a person with their next sign-in or token (a token lasts about an hour); directly
+  assigned roles and platform-group roles apply at once. Which people can sign
+  in at all is the directory's decision (the app registration's "assignment required").
+- **Roles and access, per person and per group** — a person identified by their token is an
+  ordinary principal, so every source applies and they add up: roles mapped from their
+  **directory groups** (any built-in role), roles assigned to **them directly**
+  (`AssignPrincipalRoleAsync` — never touched by what their groups become), roles of the
+  **platform groups** they are a member of, **per-workflow-type access lists** naming them, a
+  platform group or a role, and resource grants (connectors, configurations, workspaces, runs)
+  to them, a platform group or a directory group. To prepare all of that before a person first
+  arrives, register them by their directory object id:
+  `CreateExternalPrincipalAsync(new CreateExternalPrincipalRequest("<oid>", "<name>"))`
+  (`POST /api/principals/external`, MCP `create_external_principal`; needs
+  `principal.administer`, idempotent) returns the principal their first token resolves to.
+  Not role sources: the token's `roles` claim (Entra app roles) is ignored, and people brought
+  in by an LDAP identity import are separate principals from the same people's Entra identity.
 - **A disabled account stops at once** — every request re-resolves the principal; a fresh token
   does not re-enable it. A validated token is otherwise remembered until it expires, so only its
   first request pays for validation.
@@ -334,5 +356,8 @@ sequenceDiagram
   connectors, so it has to know the id.
 - Proven by `AccessTokenAuthTests` (really signed and validated tokens; same principal as the
   interactive sign-in; personal connector found and bound; a run shared with the product's
-  principal; a directory group's repository connector; every refusal). Not proven here: a real
+  principal; a directory group's repository connector; every refusal), `AccessTokenRolesTests`
+  (each built-in role from a directory group, direct roles, platform-group roles, access lists,
+  a person registered in advance) and `AccessTokenPublishedKeysTests` (the published key set
+  parsed for real; a key rollover picked up without a restart). Not proven here: a real
   tenant — the registration settings above are verified against Microsoft's documentation only.

@@ -85,6 +85,32 @@ public sealed class ExternalIdentityProvisioner(
     }
 
     /// <summary>
+    /// Registers an identity before its first sign-in, so roles and memberships can be given to
+    /// the person in advance; returns the existing principal unchanged when it is already known.
+    /// The principal it creates is the one that person's sign-in or access token resolves to.
+    /// </summary>
+    public async Task<PrincipalRecord> EnsureAsync(
+        string provider, string subject, string displayName, string actor, CancellationToken ct = default)
+    {
+        var subjectKey = SubjectKey(provider, subject);
+        var principalId = DeterministicGuid.For("principal-external", subjectKey);
+        if (await principals.ReadAsync(principalId, ct) is { } existing)
+            return existing;
+        var principal = new PrincipalRecord
+        {
+            Id = principalId,
+            TenantId = Tenants.DefaultTenantId,
+            Kind = "Human",
+            DisplayName = displayName,
+            ExternalSubject = subjectKey,
+            Status = "Active",
+        };
+        await principals.SaveAsync(principal, ct);
+        await auditLog.AppendAsync(actor, "principal.provisioned", principal.Id.ToString(), provider, ct: ct);
+        return principal;
+    }
+
+    /// <summary>
     /// What the directory last said about an identity — its display name and group memberships as
     /// stored — or null before its first sight. For a credential that does not carry them all (an
     /// access token without a name or group claim): provisioning from this keeps what is known.

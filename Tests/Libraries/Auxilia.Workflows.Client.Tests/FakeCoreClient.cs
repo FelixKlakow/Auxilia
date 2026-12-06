@@ -244,6 +244,7 @@ internal sealed class FakeCoreClient : ICoreClient
     public Task<PagedResult<PrincipalDto>> QueryPrincipalsAsync(PrincipalQuery query, CancellationToken ct = default) => Nope<Task<PagedResult<PrincipalDto>>>();
     public Task<PrincipalDto?> GetPrincipalAsync(Guid id, CancellationToken ct = default) => Nope<Task<PrincipalDto?>>();
     public Task<PrincipalDto> CreateHumanPrincipalAsync(CreateHumanPrincipalRequest request, CancellationToken ct = default) => Nope<Task<PrincipalDto>>();
+    public Task<PrincipalDto> CreateExternalPrincipalAsync(CreateExternalPrincipalRequest request, CancellationToken ct = default) => Nope<Task<PrincipalDto>>();
     public Task<CreatedApiKeyPrincipal> CreateApiKeyPrincipalAsync(CreateApiKeyPrincipalRequest request, CancellationToken ct = default) => Nope<Task<CreatedApiKeyPrincipal>>();
     public Task<IReadOnlyList<GroupMappingDto>> ListGroupMappingsAsync(CancellationToken ct = default) => Nope<Task<IReadOnlyList<GroupMappingDto>>>();
     public Task<GroupMappingDto> CreateGroupMappingAsync(CreateGroupMappingRequest request, CancellationToken ct = default) => Nope<Task<GroupMappingDto>>();

@@ -23,8 +23,13 @@ public sealed class TestDirectory : IDisposable
     public const string ProductClientId = "22222222-2222-2222-2222-222222222222";
     public const string Scope = "access_as_user";
 
-    private readonly RSA _rsa = RSA.Create(2048);
+    private RSA _rsa = RSA.Create(2048);
     private readonly RSA _foreignRsa = RSA.Create(2048);
+    private string _keyId = "directory-key";
+
+    /// <summary>How often the Core fetched the directory's documents (discovery and keys).</summary>
+    public int MetadataFetches => _fetches;
+    private int _fetches;
 
     /// <summary>Points the host at this directory: the authority, the app, and the directory's metadata.</summary>
     public void Configure(IWebHostBuilder builder)
@@ -42,6 +47,51 @@ public sealed class TestDirectory : IDisposable
             services.AddSingleton(new AccessTokenMetadata(
                 new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration)));
         });
+    }
+
+    /// <summary>
+    /// Like <see cref="Configure"/>, but the Core reads the directory's PUBLISHED documents — the
+    /// discovery document and the key set — through its real metadata manager, so key parsing
+    /// and the refresh on an unknown key run for real.
+    /// </summary>
+    public void ConfigurePublished(IWebHostBuilder builder)
+    {
+        Configure(builder);
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<AccessTokenMetadata>();
+            services.AddSingleton(new AccessTokenMetadata(
+                new ConfigurationManager<OpenIdConnectConfiguration>(
+                    Authority + "/.well-known/openid-configuration",
+                    new OpenIdConnectConfigurationRetriever(), new PublishedDocuments(this))
+                {
+                    RefreshInterval = TimeSpan.FromSeconds(1),
+                }));
+        });
+    }
+
+    /// <summary>The directory rolls its signing key: tokens are signed with a new one from now on.</summary>
+    public void RollSigningKey()
+    {
+        _rsa = RSA.Create(2048);
+        _keyId = $"directory-key-{Guid.NewGuid():N}";
+    }
+
+    private sealed class PublishedDocuments(TestDirectory directory) : IDocumentRetriever
+    {
+        public Task<string> GetDocumentAsync(string address, CancellationToken cancel)
+        {
+            Interlocked.Increment(ref directory._fetches);
+            if (address.EndsWith("/.well-known/openid-configuration", StringComparison.Ordinal))
+                return Task.FromResult(
+                    "{\"issuer\":\"" + Authority + "\",\"jwks_uri\":\"" + Authority + "/keys\"}");
+            var key = JsonWebKeyConverter.ConvertFromRSASecurityKey(
+                new RsaSecurityKey(directory._rsa.ExportParameters(false)) { KeyId = directory._keyId });
+            return Task.FromResult("{\"keys\":[" + System.Text.Json.JsonSerializer.Serialize(new
+            {
+                kty = key.Kty, kid = key.Kid, use = "sig", n = key.N, e = key.E,
+            }) + "]}");
+        }
     }
 
     /// <summary>
@@ -68,8 +118,8 @@ public sealed class TestDirectory : IDisposable
 
         var expires = DateTime.UtcNow + (lifetime ?? TimeSpan.FromMinutes(30));
         var key = signedByAnotherKey
-            ? new RsaSecurityKey(_foreignRsa) { KeyId = "directory-key" }
-            : new RsaSecurityKey(_rsa) { KeyId = "directory-key" };
+            ? new RsaSecurityKey(_foreignRsa) { KeyId = _keyId }
+            : new RsaSecurityKey(_rsa) { KeyId = _keyId };
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = issuer ?? Authority,

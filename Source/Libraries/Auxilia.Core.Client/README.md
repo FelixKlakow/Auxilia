@@ -68,7 +68,9 @@ directory access token your product obtained for its signed-in user. The run the
 person and their own connectors bind:
 `QueryConnectorsAsync(new ConnectorQuery("provider-type") { OwnedByCaller = true })` finds the
 account they connected for a provider, and `SetRunGrantsAsync` shares their run with your
-product's own principal when others should follow it.
+product's own principal when others should follow it. An administrator can register a person
+by their directory subject before they first arrive (`CreateExternalPrincipalAsync`) and give
+them roles, group memberships and grants in advance.
 
 ## Package family
 

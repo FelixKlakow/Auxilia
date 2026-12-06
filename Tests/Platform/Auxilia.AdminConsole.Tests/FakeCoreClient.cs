@@ -75,6 +75,9 @@ internal sealed class FakeCoreClient : ICoreClient
         return Task.FromResult(new PagedResult<PrincipalDto>(page, filtered.Count, query.Skip, query.Take));
     }
 
+    public Task<PrincipalDto> CreateExternalPrincipalAsync(CreateExternalPrincipalRequest request, CancellationToken ct = default)
+        => Task.FromResult(new PrincipalDto(Guid.NewGuid(), "Human", request.DisplayName, "Active", request.Subject, [], []));
+
     public Task<PrincipalDto> CreateHumanPrincipalAsync(CreateHumanPrincipalRequest request, CancellationToken ct = default)
     {
         LastCreatedHuman = request;

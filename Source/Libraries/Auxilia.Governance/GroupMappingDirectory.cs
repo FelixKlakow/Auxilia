@@ -16,6 +16,12 @@ public sealed class GroupMappingDirectory(IDataAccess<GroupMappingRecord> mappin
     {
         if (!BuiltInRoles.Exists(roleName))
             throw new ArgumentException($"Unknown role '{roleName}'.", nameof(roleName));
+        if (string.IsNullOrWhiteSpace(groupClaim))
+            throw new ArgumentException("A group claim is required.", nameof(groupClaim));
+        // Everyone the directory signs in must never become an administrator by one mapping.
+        if (groupClaim == Auxilia.Core.Contracts.GroupMappingClaims.Everyone && roleName == BuiltInRoles.Administrator)
+            throw new ArgumentException(
+                "Every person of a directory cannot be mapped to Administrator — map a group.", nameof(roleName));
 
         var record = new GroupMappingRecord
         {

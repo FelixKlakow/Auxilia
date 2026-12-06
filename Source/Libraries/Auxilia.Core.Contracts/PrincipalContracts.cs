@@ -30,6 +30,14 @@ public sealed record PrincipalQuery(
 /// <summary>Create a local human principal that signs in with a username and password.</summary>
 public sealed record CreateHumanPrincipalRequest(string DisplayName, string Username, string Password);
 
+/// <summary>
+/// Register a person of the external directory before their first sign-in, by the subject the
+/// directory names them with (Entra: the object id) — so roles, group memberships and grants can
+/// be given to them in advance. <see cref="Provider"/> defaults to the configured directory.
+/// Idempotent: a person already known is returned unchanged.
+/// </summary>
+public sealed record CreateExternalPrincipalRequest(string Subject, string DisplayName, string? Provider = null);
+
 /// <summary>Create a service principal (kind "Service" — classify further with tags) that
 /// authenticates with a generated API key.</summary>
 public sealed record CreateApiKeyPrincipalRequest(string DisplayName);

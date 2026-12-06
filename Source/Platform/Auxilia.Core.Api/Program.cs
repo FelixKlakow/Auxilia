@@ -2335,6 +2335,25 @@ app.MapPost("/api/principals", async (
     }
 }).RequireAuthorization();
 
+// Register a person of the external directory before their first sign-in or token, so roles and
+// memberships can be given to them in advance. Idempotent; the principal is the one their
+// sign-in resolves to.
+app.MapPost("/api/principals/external", async (
+        CreateExternalPrincipalRequest request, HttpContext http, IPolicyEngine policy,
+        ExternalIdentityProvisioner provisioner, PrincipalAdminService svc, IOptions<OidcSettings> oidc,
+        CancellationToken ct) =>
+{
+    if (await CoreAuthorization.AuthorizeAsync(http.User, policy, PermissionActions.PrincipalAdminister, ct) is { } fail)
+        return fail;
+    if (string.IsNullOrWhiteSpace(request.Subject) || string.IsNullOrWhiteSpace(request.DisplayName))
+        return Results.BadRequest(new { error = "subject and displayName are required" });
+    var principal = await provisioner.EnsureAsync(
+        string.IsNullOrWhiteSpace(request.Provider) ? oidc.Value.ProviderName : request.Provider.Trim(),
+        request.Subject.Trim(), request.DisplayName.Trim(),
+        CoreClaims.PrincipalIdOf(http.User)?.ToString() ?? "unknown", ct);
+    return Results.Ok(await svc.GetAsync(principal.Id, ct));
+}).RequireAuthorization();
+
 // Create a service principal; the generated API key is returned exactly once (write-only after).
 app.MapPost("/api/principals/ai", async (
         CreateApiKeyPrincipalRequest request, HttpContext http, IPolicyEngine policy,

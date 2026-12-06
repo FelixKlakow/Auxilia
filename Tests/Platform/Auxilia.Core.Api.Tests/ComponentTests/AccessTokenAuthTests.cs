@@ -461,3 +461,294 @@ public sealed class AccessTokenDisabledTests : CoreApiComponentTestBase
         Assert.That(failure!.ToString(), Does.Contain("Oidc:Authority"));
     }
 }
+
+/// <summary>
+/// Every way a person identified by their directory token comes to hold roles and access: roles
+/// mapped from their directory groups (each built-in role), roles assigned to them directly,
+/// roles of the platform groups they are a member of, per-workflow-type access lists — and all of
+/// it given in advance to a person registered by their directory subject before they first arrive.
+/// </summary>
+[TestFixture]
+[Category("Component")]
+public sealed class AccessTokenRolesTests : CoreApiComponentTestBase
+{
+    private TestDirectory _directory = null!;
+
+    protected override void ConfigureHost(IWebHostBuilder builder)
+    {
+        _directory = new TestDirectory();
+        _directory.Configure(builder);
+    }
+
+    [TearDown]
+    public void DisposeDirectory() => _directory.Dispose();
+
+    [TestCase(BuiltInRoles.Administrator)]
+    [TestCase(BuiltInRoles.Operator)]
+    [TestCase(BuiltInRoles.User)]
+    [TestCase(BuiltInRoles.Auditor)]
+    public async Task EveryBuiltInRole_CanComeFromADirectoryGroup(string role)
+    {
+        await Admin().CreateGroupMappingAsync(new CreateGroupMappingRequest("entra", "group-x", role));
+
+        var me = await As(_directory.IssueToken("oid-ada", groups: ["group-x"])).GetCurrentPrincipalAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(me.Roles, Is.EqualTo(new[] { role }));
+            Assert.That(me.Permissions, Is.EquivalentTo(BuiltInRoles.PermissionsOf(role)),
+                "The role's whole permission set applies to the token's principal.");
+        });
+    }
+
+    [Test]
+    public async Task WithADefaultRoleForEveryone_ANewPersonWorksFromTheirFirstCall_WithNoAdministratorInvolved()
+    {
+        await RegisterActiveTypeAsync(CreateClient(), "wt",
+            "docker://img@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        await OpenDefaultResourceAccessAsync();
+        // The one-time setup: everyone the directory signs in is a User.
+        await Admin().CreateGroupMappingAsync(
+            new CreateGroupMappingRequest("entra", GroupMappingClaims.Everyone, BuiltInRoles.User));
+
+        // A person nobody has heard of, in no group, with a token that carries no groups claim.
+        var newcomer = As(_directory.IssueToken("oid-new", name: "New Person"));
+        var me = await newcomer.GetCurrentPrincipalAsync();
+        var accepted = await newcomer.RunAsync(new RunRequest("wt"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(me.Roles, Is.EqualTo(new[] { BuiltInRoles.User }));
+            Assert.That(accepted.RunId, Is.Not.EqualTo(Guid.Empty), "They start a run at once.");
+        });
+        var listed = await Admin().GetPrincipalAsync(me.PrincipalId);
+        Assert.That(listed!.Roles.Single().Source, Is.EqualTo("GroupMapping"));
+    }
+
+    [Test]
+    public async Task TheDefaultRole_GoesAwayWithItsMapping_AtThePersonsNextToken()
+    {
+        var admin = Admin();
+        var mapping = await admin.CreateGroupMappingAsync(
+            new CreateGroupMappingRequest("entra", GroupMappingClaims.Everyone, BuiltInRoles.User));
+        var before = await As(_directory.IssueToken("oid-new", groups: [])).GetCurrentPrincipalAsync();
+
+        await admin.RemoveGroupMappingAsync(mapping.Id);
+        // Mappings are applied when a token is first seen — like a sign-in — so it is the person's
+        // NEXT token (within the hour a token lasts) that carries the change.
+        var after = await As(_directory.IssueToken("oid-new", groups: [], lifetime: TimeSpan.FromMinutes(45)))
+            .GetCurrentPrincipalAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before.Roles, Is.EqualTo(new[] { BuiltInRoles.User }));
+            Assert.That(after.Roles, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Everyone_CannotBeMappedToAdministrator()
+    {
+        var refused = Assert.ThrowsAsync<CoreApiException>(() => Admin().CreateGroupMappingAsync(
+            new CreateGroupMappingRequest("entra", GroupMappingClaims.Everyone, BuiltInRoles.Administrator)));
+
+        Assert.That(refused!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task SeveralDirectoryGroups_GiveTheUnionOfTheirRoles()
+    {
+        var admin = Admin();
+        await admin.CreateGroupMappingAsync(new CreateGroupMappingRequest("entra", "group-users", BuiltInRoles.User));
+        await admin.CreateGroupMappingAsync(new CreateGroupMappingRequest("entra", "group-audit", BuiltInRoles.Auditor));
+
+        var me = await As(_directory.IssueToken("oid-ada", groups: ["group-users", "group-audit", "group-unmapped"]))
+            .GetCurrentPrincipalAsync();
+
+        Assert.That(me.Roles, Is.EquivalentTo(new[] { BuiltInRoles.User, BuiltInRoles.Auditor }));
+    }
+
+    [Test]
+    public async Task ARoleAssignedToThePersonDirectly_IsHeld_AndSurvivesWhateverTheirGroupsBecome()
+    {
+        var admin = Admin();
+        await admin.CreateGroupMappingAsync(new CreateGroupMappingRequest("entra", "group-users", BuiltInRoles.User));
+        var first = await As(_directory.IssueToken("oid-ada", groups: ["group-users"])).GetCurrentPrincipalAsync();
+
+        await admin.AssignPrincipalRoleAsync(first.PrincipalId, new AssignRoleRequest(BuiltInRoles.Operator));
+        var withBoth = await As(_directory.IssueToken("oid-ada", groups: ["group-users"])).GetCurrentPrincipalAsync();
+        var afterLeavingTheGroup = await As(_directory.IssueToken("oid-ada", groups: ["group-other"])).GetCurrentPrincipalAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withBoth.Roles, Is.EquivalentTo(new[] { BuiltInRoles.User, BuiltInRoles.Operator }));
+            Assert.That(afterLeavingTheGroup.Roles, Is.EqualTo(new[] { BuiltInRoles.Operator }),
+                "Leaving a directory group takes only the role that group gave.");
+        });
+        var listed = await admin.GetPrincipalAsync(first.PrincipalId);
+        Assert.That(listed!.ExternalSubject, Is.EqualTo("entra|oid-ada"), "Administrators see who the principal is in the directory.");
+    }
+
+    [Test]
+    public async Task APersonRegisteredInAdvance_ArrivesWithTheirRolesMembershipsAndGrants()
+    {
+        var admin = Admin();
+        // Before Ada ever signs in: register her by her directory object id and prepare everything.
+        var registered = await admin.CreateExternalPrincipalAsync(new CreateExternalPrincipalRequest("oid-ada", "Ada (invited)"));
+        await admin.AssignPrincipalRoleAsync(registered.Id, new AssignRoleRequest(BuiltInRoles.User));
+        var team = await admin.CreateGroupAsync(new CreateGroupRequest("team-a"));
+        await admin.AddGroupMemberAsync(team.Id, new AddGroupMemberRequest(registered.Id));
+        await admin.AssignGroupRoleAsync(team.Id, new AssignGroupRoleRequest(BuiltInRoles.Auditor));
+        var connector = await admin.CreateConnectorAsync(new CreateConnector(
+            "team repositories", "repository-provider", new Dictionary<string, string>()));
+        await admin.SetConnectorGrantsAsync(connector.Id, new SetConnectorGrants(
+            [new AccessGrant(AccessGrantKind.Group, team.Id.ToString())]));
+
+        var ada = As(_directory.IssueToken("oid-ada", name: "Ada Lovelace"));
+        var me = await ada.GetCurrentPrincipalAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(me.PrincipalId, Is.EqualTo(registered.Id), "Her first token resolves to the registered principal.");
+            Assert.That(me.Roles, Is.EquivalentTo(new[] { BuiltInRoles.User, BuiltInRoles.Auditor }),
+                "Her direct role and her platform group's role.");
+            Assert.That(me.DisplayName, Is.EqualTo("Ada Lovelace"), "The directory's name replaces the placeholder.");
+        });
+        Assert.That((await ada.QueryConnectorsAsync(new ConnectorQuery("repository-provider"))).Items.Select(c => c.Id),
+            Is.EqualTo(new[] { connector.Id }), "The connector granted to her platform group is hers to use.");
+        Assert.That((await admin.CreateExternalPrincipalAsync(new CreateExternalPrincipalRequest("oid-ada", "again"))).Id,
+            Is.EqualTo(registered.Id), "Registering a known person again changes nothing.");
+    }
+
+    [Test]
+    public async Task RegisteringPeople_NeedsPrincipalAdministration()
+    {
+        await Admin().CreateGroupMappingAsync(new CreateGroupMappingRequest("entra", "group-users", BuiltInRoles.User));
+
+        var refused = Assert.ThrowsAsync<CoreApiException>(() =>
+            As(_directory.IssueToken("oid-ada", groups: ["group-users"]))
+                .CreateExternalPrincipalAsync(new CreateExternalPrincipalRequest("oid-eve", "Eve")));
+
+        Assert.That(refused!.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    [Test]
+    public async Task APersonWithoutAnyRole_Authenticates_ButMayDoNothing()
+    {
+        await RegisterActiveTypeAsync(CreateClient(), "wt",
+            "docker://img@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        var nobody = As(_directory.IssueToken("oid-new"));
+
+        var me = await nobody.GetCurrentPrincipalAsync();
+        var refused = Assert.ThrowsAsync<CoreApiException>(() => nobody.RunAsync(new RunRequest("wt")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(me.Roles, Is.Empty);
+            Assert.That(refused!.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        });
+    }
+
+    [Test]
+    public async Task AWorkflowTypesAccessList_AdmitsThePersonOrTheirGroup_AndNobodyElse()
+    {
+        var admin = Admin();
+        await RegisterActiveTypeAsync(CreateClient(), "wt",
+            "docker://img@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        await admin.CreateGroupMappingAsync(new CreateGroupMappingRequest("entra", "group-users", BuiltInRoles.User));
+        var ada = As(_directory.IssueToken("oid-ada", groups: ["group-users"]));
+        var bob = As(_directory.IssueToken("oid-bob", name: "Bob", groups: ["group-users"]));
+        var cy = As(_directory.IssueToken("oid-cy", name: "Cy", groups: ["group-users"]));
+        var adaId = (await ada.GetCurrentPrincipalAsync()).PrincipalId;
+        var bobId = (await bob.GetCurrentPrincipalAsync()).PrincipalId;
+        await cy.GetCurrentPrincipalAsync();
+        var team = await admin.CreateGroupAsync(new CreateGroupRequest("team-b"));
+        await admin.AddGroupMemberAsync(team.Id, new AddGroupMemberRequest(bobId));
+
+        // The type's trigger list names Ada herself and Bob's platform group — all three are Users.
+        await admin.GrantWorkflowTypeAccessAsync("wt",
+            new WorkflowTypeAccessChange(PermissionActions.WorkflowTrigger, PrincipalId: adaId));
+        await admin.GrantWorkflowTypeAccessAsync("wt",
+            new WorkflowTypeAccessChange(PermissionActions.WorkflowTrigger, GroupId: team.Id));
+
+        Assert.That((await ada.RunAsync(new RunRequest("wt"))).RunId, Is.Not.EqualTo(Guid.Empty));
+        Assert.That((await bob.RunAsync(new RunRequest("wt"))).RunId, Is.Not.EqualTo(Guid.Empty));
+        var refused = Assert.ThrowsAsync<CoreApiException>(() => cy.RunAsync(new RunRequest("wt")));
+        Assert.That(refused!.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    private ICoreClient As(string accessToken)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return new CoreClient(client);
+    }
+
+    private ICoreClient Admin() => new CoreClient(CreateClient());
+}
+
+/// <summary>
+/// The Core reads the directory's published metadata itself: the key set is parsed for real, and a
+/// token signed with a key the Core has not seen makes it fetch the keys again — a rollover needs
+/// no restart — while a key the directory never published stays refused.
+/// </summary>
+[TestFixture]
+[Category("Component")]
+public sealed class AccessTokenPublishedKeysTests : CoreApiComponentTestBase
+{
+    private TestDirectory _directory = null!;
+
+    protected override void ConfigureHost(IWebHostBuilder builder)
+    {
+        _directory = new TestDirectory();
+        _directory.ConfigurePublished(builder);
+    }
+
+    [TearDown]
+    public void DisposeDirectory() => _directory.Dispose();
+
+    [Test]
+    public async Task TokensAreValidatedAgainstThePublishedKeys_FetchedOnceForManyRequests()
+    {
+        var first = await StatusAsync(_directory.IssueToken("oid-ada"));
+        var fetchesAfterFirst = _directory.MetadataFetches;
+        var second = await StatusAsync(_directory.IssueToken("oid-bob", name: "Bob"));
+        var forged = await StatusAsync(_directory.IssueToken("oid-ada", signedByAnotherKey: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(second, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(forged, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(fetchesAfterFirst, Is.EqualTo(2), "The discovery document and the key set.");
+        });
+    }
+
+    [Test]
+    public async Task AfterTheDirectoryRollsItsKey_NewTokensAreAccepted_WithoutARestart()
+    {
+        Assert.That(await StatusAsync(_directory.IssueToken("oid-ada")), Is.EqualTo(HttpStatusCode.OK));
+
+        _directory.RollSigningKey();
+        var rolled = _directory.IssueToken("oid-bob", name: "Bob");
+
+        // The refresh an unknown key triggers is rate-limited and may complete after the request
+        // that triggered it — the token is accepted within moments, not necessarily at once.
+        var status = HttpStatusCode.Unauthorized;
+        for (var attempt = 0; attempt < 40 && status != HttpStatusCode.OK; attempt++)
+        {
+            status = await StatusAsync(rolled);
+            if (status != HttpStatusCode.OK)
+                await Task.Delay(250);
+        }
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    private async Task<HttpStatusCode> StatusAsync(string token)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return (await client.GetAsync("/auth/me")).StatusCode;
+    }
+}

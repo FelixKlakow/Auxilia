@@ -257,6 +257,8 @@ public interface ICoreClient
     Task<PagedResult<PrincipalDto>> QueryPrincipalsAsync(PrincipalQuery query, CancellationToken ct = default);
     Task<PrincipalDto?> GetPrincipalAsync(Guid id, CancellationToken ct = default);
     Task<PrincipalDto> CreateHumanPrincipalAsync(CreateHumanPrincipalRequest request, CancellationToken ct = default);
+    /// <summary>Registers a directory person by subject before their first sign-in (idempotent).</summary>
+    Task<PrincipalDto> CreateExternalPrincipalAsync(CreateExternalPrincipalRequest request, CancellationToken ct = default);
     /// <summary>Creates an AI/service principal; the returned API key is shown once and never retrievable again.</summary>
     Task<CreatedApiKeyPrincipal> CreateApiKeyPrincipalAsync(CreateApiKeyPrincipalRequest request, CancellationToken ct = default);
     Task AssignPrincipalRoleAsync(Guid id, AssignRoleRequest request, CancellationToken ct = default);

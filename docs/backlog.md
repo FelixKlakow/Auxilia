@@ -119,7 +119,14 @@ containment. Outcomes (ARCHITECTURE §7, §9, §10, §16):
   accepted clients only, resolved to the principal the person's interactive sign-in resolves to
   (provisioned on first sight, directory groups → roles as at sign-in). Runs then belong to the
   person, their personal connectors bind, and they share a run with the product's own principal
-  through the existing run grants. Proven: `AccessTokenAuthTests`. Open: verification against a
+  through the existing run grants. A person can be registered by directory subject before they
+  first arrive (`POST /api/principals/external`), so roles, memberships and grants are ready.
+  A group → role mapping of `*` gives every person of the directory a default role from their
+  first sign-in on (never Administrator), so no account has to be created or approved by hand.
+  Proven: `AccessTokenAuthTests`, `AccessTokenRolesTests`, `AccessTokenPublishedKeysTests`. Open:
+  the admin console has no page for group → role mappings (REST/MCP/client library only);
+  the token's `roles` claim (Entra app roles) is not a role source; LDAP-imported people and
+  their Entra identity are separate principals; verification against a
   real tenant (v1 tokens need `Oidc:Api:ValidIssuers`; a multi-tenant authority is not
   supported); a run request cannot yet carry its grants, so sharing is a second call; step-up
   (administration) still needs a local secret.

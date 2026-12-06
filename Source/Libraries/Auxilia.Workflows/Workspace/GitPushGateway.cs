@@ -240,6 +240,22 @@ public sealed class GitPushGateway : IAsyncDisposable
         if (!string.IsNullOrEmpty(remote.UserInfo))
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
                 Convert.ToBase64String(Encoding.UTF8.GetBytes(Uri.UnescapeDataString(remote.UserInfo))));
+        // The upstream request always declares its length: the run's egress gateway holds a
+        // plain-http body to the length its head declares and refuses one that declares none.
+        // What the client sent with a length keeps it (a replayed command prefix is part of
+        // it); a chunked body — git streams large packs that way — is spooled to learn it.
+        await using var spooled = body is not null && context.Request.ContentLength64 < 0
+            ? new FileStream(
+                Path.Combine(Path.GetTempPath(), $"auxilia-push-{Guid.NewGuid():N}.tmp"),
+                FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024,
+                FileOptions.DeleteOnClose | FileOptions.Asynchronous)
+            : null;
+        if (spooled is not null)
+        {
+            await body!.CopyToAsync(spooled, _stopping.Token);
+            spooled.Position = 0;
+            body = spooled;
+        }
         if (body is not null)
         {
             request.Content = new StreamContent(body);
@@ -247,8 +263,7 @@ public sealed class GitPushGateway : IAsyncDisposable
                 request.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
             if (context.Request.Headers["Content-Encoding"] is { Length: > 0 } encoding)
                 request.Content.Headers.TryAddWithoutValidation("Content-Encoding", encoding);
-            if (body is not PrefixedStream && context.Request.ContentLength64 >= 0)
-                request.Content.Headers.ContentLength = context.Request.ContentLength64;
+            request.Content.Headers.ContentLength = spooled?.Length ?? context.Request.ContentLength64;
         }
 
         using var upstream = await _upstream.SendAsync(

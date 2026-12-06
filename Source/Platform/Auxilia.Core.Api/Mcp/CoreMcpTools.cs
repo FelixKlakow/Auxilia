@@ -49,7 +49,9 @@ public sealed class CoreMcpTools(
     Auxilia.UniversalDataAccess.IDataAccess<Data.CoreRunRecord> runRecords,
     RunAccessService runAccess,
     RunInputFileService inputFiles,
-    RunCheckpointService checkpoints)
+    RunCheckpointService checkpoints,
+    Auxilia.Governance.Identity.ExternalIdentityProvisioner externalIdentities,
+    Microsoft.Extensions.Options.IOptions<Auth.OidcSettings> oidc)
 {
     private static readonly JsonSerializerOptions JsonOptions = JsonSerializerOptions.Web;
 
@@ -1027,6 +1029,29 @@ public sealed class CoreMcpTools(
         }
     }
 
+    [McpServerTool(Name = "create_external_principal")]
+    [Description("Registers a person of the external directory before their first sign-in, by the subject " +
+                 "the directory names them with (Entra: the object id), so roles and memberships can be " +
+                 "given in advance. Idempotent — a person already known is returned unchanged.")]
+    public async Task<CallToolResult> CreateExternalPrincipalAsync(
+        RequestContext<CallToolRequestParams> context,
+        [Description("The directory's subject for the person (Entra: object id).")] string subject,
+        [Description("Display name.")] string displayName,
+        [Description("Directory provider name; omit for the configured one.")] string? provider = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (CoreClaims.PrincipalIdOf(context.User) is not { } actor)
+            return NoPrincipal();
+        if (await DenyAsync(actor, PermissionActions.PrincipalAdminister, null, cancellationToken) is { } denial)
+            return denial;
+        if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(displayName))
+            return Error("subject and displayName are required.");
+        var principal = await externalIdentities.EnsureAsync(
+            string.IsNullOrWhiteSpace(provider) ? oidc.Value.ProviderName : provider.Trim(),
+            subject.Trim(), displayName.Trim(), actor.ToString(), cancellationToken);
+        return JsonResult(await principalAdmin.GetAsync(principal.Id, cancellationToken));
+    }
+
     [McpServerTool(Name = "create_ai_principal")]
     [Description("Creates a service principal (classify it further with tags, e.g. \"ai-agent\") that " +
                  "authenticates with an API key. The API key is returned exactly once here and is never " +
@@ -1301,11 +1326,13 @@ public sealed class CoreMcpTools(
     }
 
     [McpServerTool(Name = "create_group_mapping")]
-    [Description("Maps an identity-provider group claim to a built-in role granted at sign-in.")]
+    [Description("Maps an identity-provider group claim to a built-in role granted at sign-in. The claim " +
+                 "\"*\" maps every person of that provider (their default role from the first sign-in " +
+                 "on); it cannot map to Administrator.")]
     public async Task<CallToolResult> CreateGroupMappingAsync(
         RequestContext<CallToolRequestParams> context,
         [Description("Identity provider name (e.g. entra).")] string identityProvider,
-        [Description("Group claim value (the directory group's object id).")] string groupClaim,
+        [Description("Group claim value (the directory group's object id), or \"*\" for everyone.")] string groupClaim,
         [Description("Role name (Administrator, Operator, User, Auditor).")] string roleName,
         CancellationToken cancellationToken = default)
     {
