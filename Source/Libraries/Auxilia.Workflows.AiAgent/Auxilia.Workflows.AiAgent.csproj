@@ -6,7 +6,7 @@
   </PropertyGroup>
   <PropertyGroup Label="Packaging">
     <PackageId>Auxilia.Workflows.AiAgent</PackageId>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Authors>Felix Klakow</Authors>
     <Description>The AI-agent contracts of the Auxilia workflow SDK: RequiresAiAgent, the coding-agent session engine (AgentSessionApplication, ICodingAgent) with its conversation and plan views, operator questions and idle ending. Reference it from a workflow that hosts an agent; the agent itself comes from a slot provider at run time.</Description>
     <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>

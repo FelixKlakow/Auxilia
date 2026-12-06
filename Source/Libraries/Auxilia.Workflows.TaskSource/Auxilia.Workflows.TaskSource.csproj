@@ -6,7 +6,7 @@
   </PropertyGroup>
   <PropertyGroup Label="Packaging">
     <PackageId>Auxilia.Workflows.TaskSource</PackageId>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Authors>Felix Klakow</Authors>
     <Description>The work-item contracts of the Auxilia workflow SDK: RequiresTaskSource / RequiresWorkItems, the IWorkItemAccess and ITaskSourceAccess capabilities, their policy guards and MCP tools. Reference it from a workflow that reads or updates work items.</Description>
     <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>

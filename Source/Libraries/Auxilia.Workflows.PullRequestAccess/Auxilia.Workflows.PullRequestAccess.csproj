@@ -6,7 +6,7 @@
   </PropertyGroup>
   <PropertyGroup Label="Packaging">
     <PackageId>Auxilia.Workflows.PullRequestAccess</PackageId>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Authors>Felix Klakow</Authors>
     <Description>The pull-request contracts of the Auxilia workflow SDK: RequiresPullRequestAccess, the IPullRequestAccess capability, its policy guard and MCP tools. Reference it from a workflow that reads or reviews pull requests.</Description>
     <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>

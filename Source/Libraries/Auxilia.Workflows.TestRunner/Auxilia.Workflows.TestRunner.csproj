@@ -6,7 +6,7 @@
   </PropertyGroup>
   <PropertyGroup Label="Packaging">
     <PackageId>Auxilia.Workflows.TestRunner</PackageId>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Authors>Felix Klakow</Authors>
     <Description>The test-runner contracts of the Auxilia workflow SDK: RequiresTestRunner, the ITestRunner capability, its policy guard and MCP tools. Reference it from a workflow that runs a project's tests.</Description>
     <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>
