@@ -4,8 +4,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Label="Packaging">
+    <PackageId>Auxilia.Workflows.AiAgent</PackageId>
+    <Version>0.7.0</Version>
+    <Authors>Felix Klakow</Authors>
+    <Description>The AI-agent contracts of the Auxilia workflow SDK: RequiresAiAgent, the coding-agent session engine (AgentSessionApplication, ICodingAgent) with its conversation and plan views, operator questions and idle ending. Reference it from a workflow that hosts an agent; the agent itself comes from a slot provider at run time.</Description>
+    <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/FelixKlakow/Auxilia</PackageProjectUrl>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>auxilia;workflow;sdk;agents;ai</PackageTags>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.*" />
+    <None Include="..\..\..\LICENSE" Pack="true" PackagePath="" Visible="false" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.10" />
     <PackageReference Include="ModelContextProtocol.Core" Version="2.0.0" />
   </ItemGroup>
   <ItemGroup>

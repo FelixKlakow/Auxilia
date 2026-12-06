@@ -111,6 +111,39 @@ containment. Outcomes (ARCHITECTURE §7, §9, §10, §16):
   digest-pinned compose override per release; package visibility follows the repo (private) —
   before images go public, check the redistribution terms of the agent CLIs the workflow
   images bundle (Claude Code and the Copilot CLI are proprietary; Codex is Apache-2.0).
+- ~~**Each person with their own directory identity on the API**~~ — DONE (2026-12-06): the Core
+  accepted API keys, its own per-user bearers and its cookie; Entra worked only as interactive
+  sign-in, so a product had to start runs as one service principal. `Oidc:Api` makes a person's
+  directory access token an API and MCP credential (what a product obtains for its signed-in user
+  through the on-behalf-of flow): validated against the authority's keys, delegated tokens of
+  accepted clients only, resolved to the principal the person's interactive sign-in resolves to
+  (provisioned on first sight, directory groups → roles as at sign-in). Runs then belong to the
+  person, their personal connectors bind, and they share a run with the product's own principal
+  through the existing run grants. Proven: `AccessTokenAuthTests`. Open: verification against a
+  real tenant (v1 tokens need `Oidc:Api:ValidIssuers`; a multi-tenant authority is not
+  supported); a run request cannot yet carry its grants, so sharing is a second call; step-up
+  (administration) still needs a local secret.
+- ~~**Repository connectors for groups**~~ — already held (connector grants admit a principal, a
+  platform group or a directory group; owner or connector manager sets them) and is now proven for
+  the case asked for: a repository connector granted to a directory group binds for its members —
+  identified by their access token — and for nobody else (`AccessTokenAuthTests`). Open: a
+  connector carries only the credential; limiting a group's connector to named repositories is
+  the source-control clamp ARCHITECTURE marks as planned.
+- ~~**Finding a person's own connector of a provider**~~ — DONE (2026-12-06):
+  `ConnectorQuery.OwnedByCaller` (`GET /api/connectors?mine=true`, MCP `list_connectors` with
+  `providerType`/`mine`) lists only the personal connectors the caller created.
+- ~~**The workflow SDK was not on nuget.org**~~ — DONE (2026-12-06): `publish-nuget.yml` packs and
+  pushes `Auxilia.Workflows`, `Auxilia.Messaging`, `Auxilia.AI` and the now-packable capability
+  contracts (`Auxilia.Workflows.AiAgent`, `.SourceControl`, `.TaskSource`, `.PullRequestAccess`,
+  `.TestRunner`) with the client libraries, in lockstep. Verified: a project outside the
+  repository builds against the packed set alone. Open: the slot providers themselves
+  (`Auxilia.Slots.*`) are not packages — a workflow gets them from the runner, a custom provider
+  is built from source; `Auxilia.AI` depends on a prerelease package (NU5104).
+- ~~**A single-turn session waited on an unanswered question for ever**~~ — DONE (2026-12-06):
+  every steerable agent session runs the idle clock (`idle-timeout`, capped by the runner); a
+  single-turn one waits only on its questions — one nobody answers for that long is declined,
+  every later one at once, and the session ends with its turn, reason `idle-timeout`. Proven:
+  `AgentSessionIdleTests`. Workflow images must be rebuilt to get it.
 - **Core.Runner still mirrors view items into its own store** (`ViewDataHandler`, write-only since
   the Core became the read surface); its cap compares a run-wide sequence with
   `MaxViewItemsPerView`, so it now caps per run. Remove the handler and its store.

@@ -20,6 +20,8 @@ auto-allow allows and records, ask-operator asks the operator with the action's 
 denies when the session has no operator. Slots register it for the session's lifetime; tool-permission
 decisions never classify command strings as pushes (a reworded command must not change a decision).
 
+Every steerable session runs the idle clock; a single-turn one never announces a turn's end, so it waits on
+its questions only (an unanswered one is declined, every later one at once, and the session ends with its turn).
 Multi-turn sessions end (`AgentSessionApplication`): when the operator sends `end`, or by themselves after
 `AgentSessionContext.IdleTimeout` (the `idle-timeout` run input in minutes, capped by — and defaulting to —
 `WorkflowLimits.MaxIdle`) without the operator writing. The engine opens the `OperatorChannel` with a

@@ -85,6 +85,92 @@ public sealed class AgentSessionIdleTests
         Assert.That(views.Of<SteeringSessionEnded>().Single().Reason, Is.EqualTo(SessionEndReasons.Ended));
     }
 
+    [Test]
+    public async Task ASingleTurnSession_DeclinesAQuestionNobodyAnswers_AndEndsWithItsTurn()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
+        var views = new RecordingViews();
+        var outcome = new RunOutcome();
+        var agent = new AskingAgent(questions: 2);
+        var context = AgentSessionContext.FromValues(
+            "Fix the bug", null, "/workspace", _outputDir, idleTimeout: "2", maxIdle: TimeSpan.FromMinutes(60));
+
+        var run = new AgentSessionApplication(agent, views, context, time, new QueueInputs(), outcome)
+            .RunAsync(CancellationToken.None);
+        await views.WaitForAsync<SteeringFormRequested>(1);
+
+        time.Advance(TimeSpan.FromMinutes(2) - TimeSpan.FromSeconds(1));
+        await Task.Delay(50);
+        Assert.That(run.IsCompleted, Is.False, "the question is still open within the idle timeout");
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var ended = views.Of<SteeringSessionEnded>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(agent.Answers, Has.Count.EqualTo(2), "the agent got an answer to both questions");
+            Assert.That(agent.Answers.All(a => a.SelectedIds.Count == 0 && a.FreeText is null), Is.True,
+                "the unanswered question is declined, and the one after it at once");
+            Assert.That(views.Of<SteeringFormRequested>(), Has.Count.EqualTo(1),
+                "a session that is ending raises no further question");
+            Assert.That(ended.Reason, Is.EqualTo(SessionEndReasons.IdleTimeout));
+            Assert.That(outcome.Reason, Is.EqualTo(SessionEndReasons.IdleTimeout));
+            Assert.That(views.Of<SessionProgressEntry>().Select(p => p.Message),
+                Has.Some.Contains("nobody wrote for 2 min"));
+        });
+    }
+
+    [Test]
+    public async Task ASingleTurnSession_ThatGetsItsAnswerInTime_CompletesNormally()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
+        var views = new RecordingViews();
+        var inputs = new QueueInputs();
+        var outcome = new RunOutcome();
+        var agent = new AskingAgent(questions: 1);
+        var context = AgentSessionContext.FromValues(
+            "Fix the bug", null, "/workspace", _outputDir, idleTimeout: "2", maxIdle: TimeSpan.FromMinutes(60));
+
+        var run = new AgentSessionApplication(agent, views, context, time, inputs, outcome).RunAsync(CancellationToken.None);
+        await views.WaitForAsync<SteeringFormRequested>(1);
+        time.Advance(TimeSpan.FromMinutes(1));
+        inputs.Push(SteeringCodec.Encode(new SteeringFormAnswer(
+            views.Of<SteeringFormRequested>().Single().RequestId,
+            [new SteeringAnswer("q1", ["yes"], null)])));
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(agent.Answers.Single().SelectedIds, Is.EqualTo(new[] { "yes" }));
+            Assert.That(outcome.Reason, Is.EqualTo(SessionEndReasons.Completed));
+        });
+    }
+
+    [Test]
+    public async Task ASingleTurnSession_AtWork_IsNeverIdle()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
+        var views = new RecordingViews();
+        var outcome = new RunOutcome();
+        var agent = new AskingAgent(questions: 0);
+        var context = AgentSessionContext.FromValues(
+            "Fix the bug", null, "/workspace", _outputDir, idleTimeout: "2", maxIdle: TimeSpan.FromMinutes(60));
+
+        var run = new AgentSessionApplication(agent, views, context, time, new QueueInputs(), outcome)
+            .RunAsync(CancellationToken.None);
+        await agent.Working.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Hours pass while the agent works without asking anything.
+        time.Advance(TimeSpan.FromHours(5));
+        await Task.Delay(50);
+        Assert.That(run.IsCompleted, Is.False);
+
+        agent.Finish.TrySetResult();
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.That(outcome.Reason, Is.EqualTo(SessionEndReasons.Completed));
+    }
+
     [TestCase(null, 60, 60)]
     [TestCase("2", 60, 2)]
     [TestCase("0.5", 60, 0.5)]
@@ -136,6 +222,32 @@ public sealed class AgentSessionIdleTests
                     return new CodingAgentResult(true, "The session ended.", Turns.Count);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// A single-turn agent: asks its operator <paramref name="questions"/> questions in a row
+    /// (none = it works until <see cref="Finish"/>), then completes its one turn.
+    /// </summary>
+    private sealed class AskingAgent(int questions) : ICodingAgent
+    {
+        public List<AgentAnswer> Answers { get; } = [];
+        public TaskCompletionSource Working { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<CodingAgentResult> RunAsync(
+            CodingAgentRequest request, Func<AgentChatEntry, CancellationToken, Task> onChatEntry,
+            CancellationToken cancellationToken = default)
+        {
+            for (var i = 0; i < questions; i++)
+                Answers.Add(await request.Interaction!.AskAsync(
+                    new AgentQuestion("May I?", [new AgentQuestionOption("yes", "Yes")]), cancellationToken));
+            if (questions == 0)
+            {
+                Working.TrySetResult();
+                await Finish.Task.WaitAsync(cancellationToken);
+            }
+            return new CodingAgentResult(true, "done", 1);
         }
     }
 

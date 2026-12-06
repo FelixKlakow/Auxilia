@@ -18,7 +18,9 @@ namespace Auxilia.Workflows.AiAgent.CodingAgent;
 /// <para>
 /// A multi-turn session ends when the operator sends <c>end</c>, or by itself once it waited
 /// <see cref="AgentSessionContext.IdleTimeout"/> for the operator (after a turn, or on an open
-/// question) — exactly as if <c>end</c> had been sent. How it ended (<see cref="SessionEndReasons"/>)
+/// question) — exactly as if <c>end</c> had been sent. A single-turn session waits for its
+/// operator only on a question: one nobody answers for that long is declined, every later one
+/// too, and the session ends with its turn. How it ended (<see cref="SessionEndReasons"/>)
 /// rides the steering view's <c>session-ended</c> and the run's final status (<see cref="IRunOutcome"/>).
 /// </para>
 /// </summary>
@@ -45,10 +47,11 @@ public sealed class AgentSessionApplication(
         if (views is not null && inputs is not null)
             channel = await OperatorChannel.StartAsync(views, inputs, cancellationToken,
                 extraCapabilities: context.MultiTurn ? ["end"] : null,
-                idle: context.MultiTurn
-                    ? new SessionIdlePolicy(
-                        context.IdleTimeout, AwaitingFirstTurn: context.Instruction.Length == 0, time)
-                    : null);
+                // Every steerable session has the idle clock: a multi-turn one waits between turns
+                // and on questions, a single-turn one only ever waits on a question.
+                idle: new SessionIdlePolicy(
+                    context.IdleTimeout,
+                    AwaitingFirstTurn: context.MultiTurn && context.Instruction.Length == 0, time));
 
         // A multi-turn session lives from operator input — without the steering surface there is
         // no way to ever send a next turn (or to end the session).

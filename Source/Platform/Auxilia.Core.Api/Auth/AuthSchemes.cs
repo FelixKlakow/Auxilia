@@ -9,6 +9,9 @@ public static class AuthSchemes
     /// <summary>Short-lived, Core-minted per-user bearer — a delegated console acting AS the signed-in user.</summary>
     public const string UserBearer = CoreUserBearerAuthenticationHandler.SchemeName;
 
+    /// <summary>A person's directory access token (JWT) — a product calling AS its signed-in user.</summary>
+    public const string AccessToken = CoreAccessTokenAuthenticationHandler.SchemeName;
+
     /// <summary>Browser session cookie issued after an interactive sign-in.</summary>
     public const string Cookie = "CoreCookie";
 

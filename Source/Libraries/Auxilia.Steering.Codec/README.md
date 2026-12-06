@@ -21,7 +21,8 @@ A multi-turn session announces each finished turn (`SteeringTurnEnded` — the s
 waits for the operator) and its end (`SteeringSessionEnded`, whose `Reason` comes from
 `SessionEndReasons`: `completed`, `ended`, `idle-timeout`, `halted`, `failed`). It ends when
 the operator sends `SteeringEnd`, or by itself after its idle timeout without the operator
-writing.
+writing. A single-turn session waits only on its questions: one nobody answers within the idle
+timeout is declined, and the session ends with its turn (`idle-timeout`).
 
 ## Package family
 
@@ -30,7 +31,7 @@ writing.
 | `Auxilia.Core.Contracts` | The wire contracts |
 | `Auxilia.Core.Client` | Typed HTTP client for the full Core API |
 | `Auxilia.Workflows.Client` | Workflow-domain library: authoring, triggers, artifact chaining |
-| `Auxilia.Workflows` | Workflow SDK for the programs themselves |
+| `Auxilia.Workflows` | Workflow SDK for the programs themselves — capability contracts: `Auxilia.Workflows.AiAgent`, `.SourceControl`, `.TaskSource`, `.PullRequestAccess`, `.TestRunner` |
 | `Auxilia.Messaging` | Message-bus abstraction + RabbitMQ implementation |
 | `Auxilia.AI` | AI session abstraction for agentic workflow steps |
 | `Auxilia.Steering.Codec` | Dependency-free steering wire protocol (this package) |

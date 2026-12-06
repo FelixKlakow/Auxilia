@@ -252,8 +252,87 @@ The `claude-code` **and `github-copilot`** workflows support **long-living multi
 - **Copilot specifics:** the SDK session protocol is required (`UseSdkSession`; the headless CLI mode refuses multi-turn). Between turns the next guidance IS the next turn's prompt; guidance sent mid-turn queues for the following turn.
 - **Session vocabulary (out):** `{"$type":"session-vocabulary","models":[{id,label,efforts,defaultEffort}]}` — the agent announces its LIVE model/reasoning vocabulary (Copilot: SDK `ListModelsAsync`); steering client dropdowns feed from it, never from static lists. New session setting `reasoning-effort` rides `SetModelAsync` (Copilot); Claude sessions announce no efforts, so the control hides. Model lists for runs without a vocabulary come from the provider's registered `ProviderModelCatalog` (data-driven browse kind `models` — the Core executes registration data, no vendor logic).
 - **Graceful end (in):** new hub command `{"$type":"end"}`; announced via the extra capability `"end"`. The workflow closes the agent's stdin, the CLI finishes and exits, the run completes **successfully** (unlike `halt`). The steering client shows an "End session" button when announced. With a question open, `end` answers it with no answer (a decline) and the session ends once the running turn finished.
-- **Sessions that end by themselves (2026-11-08):** run input `idle-timeout` (minutes, context `WORKFLOW_CONTEXT__IDLE-TIMEOUT`, decimals allowed). When nobody writes for that long — no next instruction after a turn ended (or after the start of a session without an instruction), no answer to an open question — the session ends **exactly as if `end` had been sent**. Every input of the operator (guidance, an answer, a setting, …) restarts the clock; a running turn is never idle. The platform caps it: the runner's `WorkflowLauncher:MaxIdleMinutes` (default 60) is the maximum and the timeout of a run that sets none — no run holds a container forever.
+- **Sessions that end by themselves (2026-11-08):** run input `idle-timeout` (minutes, context `WORKFLOW_CONTEXT__IDLE-TIMEOUT`, decimals allowed). When nobody writes for that long — no next instruction after a turn ended (or after the start of a session without an instruction), no answer to an open question — the session ends **exactly as if `end` had been sent**. Every input of the operator (guidance, an answer, a setting, …) restarts the clock; a running turn is never idle. A **single-turn** session waits for its operator only on a question (2026-12-06): one nobody answers for that long is declined — every later one at once — and the session ends with its turn, reason `idle-timeout`. The platform caps it: the runner's `WorkflowLauncher:MaxIdleMinutes` (default 60) is the maximum and the timeout of a run that sets none — no run holds a container forever.
 - **Turn-ended contract:** `turn-ended` (`{"$type":"turn-ended","turn":n,"summary":…}`) is published after **every** finished turn of a multi-turn session and never after the last one of a session that is ending; `turn` counts the session's turns so far, `summary` is the turn's closing message. From that frame on the session waits for the operator and its idle timeout runs — the client's cue to notify.
 - **Continuing a session the client started (2026-11-08):** a client that runs a conversation in its own agent session and moves it into a repository hands it to a CUSTOM workflow (it must rebuild the session exactly as the client built it — client-specific, so not the shipped `github-copilot` workflow). The client uploads the session's state as a run input file (`UploadRunInputFileAsync`, then `RunRequest.InputFiles` under the name the workflow declares — it reaches that run's container only and is deleted with the run), requires the runtime version it built the session with (`RunRequest.RequiredTools: ["copilot@<version>"]` — another version ends the run `PreFlightFailed`), passes the session id and configuration as run inputs, and sends its next message as the first guidance turn of the multi-turn session.
 - **Handing the session back (2026-11-08):** the same custom workflow keeps the session's state folder inside its output directory, declares it as a checkpoint (`DeclaresCheckpoint("session", "<folder>", …)`) and saves it after every turn and at the end (`IRunCheckpoints.SaveAsync` — the turn-ended hook is the natural place). Whatever way the run ends, the last save stays: the client finds it among the run's artifacts (`QueryArtifactsAsync(new ArtifactQuery(RunId: …))`, `Kind == "checkpoint"`, the folder as a `.tar.gz`, `MediaType` `application/gzip`), downloads it (`OpenArtifactContentAsync`) — only the run's principals and administrators can — resumes it in its own runtime, and deletes it (`DeleteArtifactAsync`). Until then it is kept encrypted for its lifetime (thirty days at most unless the platform says otherwise): the client may ask for one in the run request (`RunRequest.CheckpointLifetimeHours`) where the platform allows it. Clearing the run history keeps a run that still holds checkpoints. The workflow need not delete the folder in the container — the run's output directory goes with the run.
 - **Why it ended (out):** `session-ended` carries `reason` — `completed` (the agent finished a single-turn instruction), `ended` (the operator ended it), `idle-timeout`, `halted`, `failed` (open vocabulary, `SessionEndReasons` in the codec). The run's final status carries the same as `RunStatus.Reason` (and on the stream's last status frame), so a client that missed the steering frame still knows.
+
+## 9. A product calling as its people (2026-12-06)
+
+A product with its own sign-in (Entra ID) does not have to start runs as one service principal:
+it can call the Core **as the person** who is signed in to it, with that person's directory
+access token. The run then belongs to the person, their own connectors bind, and the audit names
+them.
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant X as Product (its own Entra app)
+    participant E as Entra ID
+    participant C as Core API
+    P->>X: signed in (token for the product)
+    X->>E: on-behalf-of exchange — scope api://<core-app>/access_as_user
+    E-->>X: access token for the Core, issued for the person
+    X->>C: Authorization: Bearer <that token>
+    C->>C: validate (signature, issuer, audience, lifetime, scope, client) → the person's principal
+    C-->>X: the call runs as the person
+```
+
+- **Core configuration** (`Oidc:Api`, independent of the interactive sign-in `Oidc:Enabled`):
+  `Oidc:Authority` (the tenant's v2.0 authority — signing keys and issuer come from its metadata),
+  `Oidc:ClientId` (the Core's app registration), `Oidc:Api:Enabled=true`, and — recommended —
+  `Oidc:Api:RequiredScope` (e.g. `access_as_user`) and `Oidc:Api:AllowedClients` (the client ids
+  of the products allowed to call). `Oidc:Api:Audiences` overrides the accepted `aud` values
+  (default: the client id and `api://<client id>`); `Oidc:Api:ValidIssuers` adds issuers (the
+  tenant's v1 issuer, when the registration issues v1 access tokens). In `compose.yaml`:
+  `AUXILIA_OIDC_AUTHORITY`, `AUXILIA_OIDC_CLIENT_ID`, `AUXILIA_OIDC_API_ENABLED`,
+  `AUXILIA_OIDC_API_SCOPE`, `AUXILIA_OIDC_API_CLIENT`.
+- **App registrations:** the Core's registration exposes an API (Application ID URI
+  `api://<client id>`, a delegated scope such as `access_as_user`) and lists the product's client
+  id as an authorized client application; the product requests that scope on behalf of its user.
+  A token must be a person's **delegated** token: one an application obtained for itself (no
+  scope claim) is refused — a service keeps using its API key.
+- **Client:** `AddCoreClient(options, sp => tokenProvider)` with an `ICoreCallerTokenProvider`
+  that returns the current person's access token per request (the product caches and renews it
+  — tokens last about an hour). There is no fallback to an API key: without a token the call is
+  anonymous.
+- **Who the person is:** the token's `oid` under the configured provider name — the same
+  principal an interactive sign-in of that person resolves to, created on first sight. Roles
+  come from **directory group → role mappings** (`/api/identity/group-mappings`), exactly as at
+  sign-in: map the group of the people who may start runs to `User`. A person nobody mapped a
+  role for authenticates but may do nothing. Configure the `groups` claim for access tokens in
+  the registration and set `Oidc:Api:TokensCarryGroups=true` — a token without the claim then
+  means "in no group"; without the setting such a token leaves the person's groups as their
+  last sign-in or token reported them. More than about 200 groups (the directory then sends an
+  overage marker instead) are read from Microsoft Graph on the person's behalf — that needs
+  `Oidc:ClientSecret`, `Oidc:EnableDelegation=true` and Graph `GroupMember.Read.All` consented.
+- **A disabled account stops at once** — every request re-resolves the principal; a fresh token
+  does not re-enable it. A validated token is otherwise remembered until it expires, so only its
+  first request pays for validation.
+- **Runs belong to the person:** `RunStatus.RunsFor` is them; nobody else reaches the run (404)
+  until they share it. To let the product show a run to other project members, the person
+  shares it with the product's own principal —
+  `SetRunGrantsAsync(runId, new SetRunGrants([new AccessGrant(AccessGrantKind.Principal, productPrincipalId)]))`
+  — and the product reads it with its API key (its principal id: `GetCurrentPrincipalAsync` with
+  that key). A platform or directory group works the same way.
+- **The person's own agent account:**
+  `QueryConnectorsAsync(new ConnectorQuery("<provider type>") { OwnedByCaller = true })` lists
+  only the personal connectors the caller created — one call finds the account a person connected
+  for a provider (`GET /api/connectors?providerType=…&mine=true`; MCP `list_connectors`). Empty
+  = they have not connected one yet: create it as them (`CreateConnectorAsync`, scope Personal),
+  then bind it in the run's `SlotBindings`. Another person's personal connector never binds (403).
+- **A repository account for a group:** one connector holding the repository credential, shared
+  with the people who may use it — `SetConnectorGrantsAsync(id, new SetConnectorGrants([...]))`
+  with `AccessGrantKind.DirectoryGroup` (an Entra group object id), `Group` (a platform group) or
+  `Principal`. Its members see it in `QueryConnectorsAsync` and may bind it into their runs;
+  nobody else does. The connector carries only the credential — which repository a run clones is
+  the run's own input, so a group's connector reaches whatever that credential can.
+- **Until a product adopts this**, it starts runs as its own principal, or for a person with
+  `RunRequest.RequestedBy` (needs `run.on-behalf-of`). Such a run runs for the person, so a
+  personal connector of theirs may bind — but the product cannot list another principal's
+  connectors, so it has to know the id.
+- Proven by `AccessTokenAuthTests` (really signed and validated tokens; same principal as the
+  interactive sign-in; personal connector found and bound; a run shared with the product's
+  principal; a directory group's repository connector; every refusal). Not proven here: a real
+  tenant — the registration settings above are verified against Microsoft's documentation only.

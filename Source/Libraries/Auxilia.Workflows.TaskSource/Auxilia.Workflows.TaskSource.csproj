@@ -4,6 +4,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Label="Packaging">
+    <PackageId>Auxilia.Workflows.TaskSource</PackageId>
+    <Version>0.7.0</Version>
+    <Authors>Felix Klakow</Authors>
+    <Description>The work-item contracts of the Auxilia workflow SDK: RequiresTaskSource / RequiresWorkItems, the IWorkItemAccess and ITaskSourceAccess capabilities, their policy guards and MCP tools. Reference it from a workflow that reads or updates work items.</Description>
+    <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/FelixKlakow/Auxilia</PackageProjectUrl>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>auxilia;workflow;sdk;work-items</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\..\LICENSE" Pack="true" PackagePath="" Visible="false" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.0.0" />
   </ItemGroup>

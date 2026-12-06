@@ -478,7 +478,8 @@ public sealed class CoreClient : ICoreClient
         => GetAsync<PagedResult<Connector>>("/api/connectors?" + Query(
             ("providerType", query.ProviderType),
             ("skip", query.Skip.ToString()),
-            ("take", query.Take.ToString())), ct);
+            ("take", query.Take.ToString()),
+            ("mine", query.OwnedByCaller ? "true" : null)), ct);
 
     public Task SetConnectorGrantsAsync(Guid id, SetConnectorGrants request, CancellationToken ct = default)
         => PostAsync($"/api/connectors/{id}/grants", request, ct);

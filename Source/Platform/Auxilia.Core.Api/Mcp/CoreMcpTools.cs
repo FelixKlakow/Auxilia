@@ -660,12 +660,15 @@ public sealed class CoreMcpTools(
                  "or were granted (connector managers see all). Setting keys only — secret values are " +
                  "never returned.")]
     public async Task<CallToolResult> ListConnectorsAsync(
-        RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken = default)
+        RequestContext<CallToolRequestParams> context,
+        [Description("Optional provider type to list only that provider's connectors.")] string? providerType = null,
+        [Description("True lists only the personal connectors you own yourself.")] bool mine = false,
+        CancellationToken cancellationToken = default)
     {
         if (CoreClaims.PrincipalIdOf(context.User) is null)
             return NoPrincipal();
         return JsonResult(await connectors.QueryAsync(
-            new ConnectorQuery(), ConnectorViewerOf(context), cancellationToken));
+            new ConnectorQuery(providerType) { OwnedByCaller = mine }, ConnectorViewerOf(context), cancellationToken));
     }
 
     [McpServerTool(Name = "create_connector")]

@@ -30,6 +30,42 @@ public class ExternalIdentityProvisionerTests
             .SingleOrDefault(a => a.PrincipalId == principalId && a.RoleName == roleName)?.Source;
 
     [Test]
+    public async Task Find_ReturnsWhatTheDirectoryLastReported_AndNothingBeforeTheFirstSight()
+    {
+        Assert.That(await _ctx.Provisioner.FindAsync("entra", "sub-1"), Is.Null);
+
+        await _ctx.Provisioner.ProvisionAsync(Entra("sub-1", "Ada Lovelace", "group-a", "group-b"));
+
+        var known = await _ctx.Provisioner.FindAsync("entra", "sub-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(known!.DisplayName, Is.EqualTo("Ada Lovelace"));
+            Assert.That(known.Groups, Is.EqualTo(new[] { "group-a", "group-b" }));
+            Assert.That(known.Subject, Is.EqualTo("sub-1"));
+        });
+        Assert.That(await _ctx.Provisioner.FindAsync("another-provider", "sub-1"), Is.Null,
+            "The same subject at another provider is another identity.");
+    }
+
+    [Test]
+    public async Task ProvisioningFromWhatIsKnown_ChangesNothing()
+    {
+        await SeedMappingAsync("group-a", BuiltInRoles.Operator);
+        var first = await _ctx.Provisioner.ProvisionAsync(Entra("sub-1", "Ada Lovelace", "group-a"));
+
+        // A credential that carries neither name nor groups provisions from the stored identity.
+        var known = await _ctx.Provisioner.FindAsync("entra", "sub-1");
+        var again = await _ctx.Provisioner.ProvisionAsync(known!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(again!.PrincipalId, Is.EqualTo(first!.PrincipalId));
+            Assert.That(again.DisplayName, Is.EqualTo("Ada Lovelace"));
+            Assert.That(again.Roles, Does.Contain(BuiltInRoles.Operator));
+        });
+    }
+
+    [Test]
     public async Task SignIn_SessionCarriesGroupHeldRoles()
     {
         // Same effective-role rule as the local provider: a first-class-group role reaches the

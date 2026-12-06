@@ -61,6 +61,15 @@ principal that started it on that one's behalf (`RunRequest.RequestedBy`, needs
 groups or directory groups; an empty list makes it private again). Docker workflow images
 are registered by digest (`docker://image[:tag]@sha256:…`, see `DockerPackageCoordinate`).
 
+To call **as a person** instead of as a service, register the client with an
+`ICoreCallerTokenProvider` (`AddCoreClient(configure, sp => provider)`) that returns that person's
+token per request — a Core-minted user bearer, or, where the Core accepts them (`Oidc:Api`), the
+directory access token your product obtained for its signed-in user. The run then belongs to the
+person and their own connectors bind:
+`QueryConnectorsAsync(new ConnectorQuery("provider-type") { OwnedByCaller = true })` finds the
+account they connected for a provider, and `SetRunGrantsAsync` shares their run with your
+product's own principal when others should follow it.
+
 ## Package family
 
 | Package | Purpose |
@@ -68,7 +77,7 @@ are registered by digest (`docker://image[:tag]@sha256:…`, see `DockerPackageC
 | `Auxilia.Core.Contracts` | The wire contracts |
 | `Auxilia.Core.Client` | Typed HTTP client for the full Core API (this package) |
 | `Auxilia.Workflows.Client` | Workflow-domain library: authoring, triggers, artifact chaining |
-| `Auxilia.Workflows` | Workflow SDK for the programs themselves |
+| `Auxilia.Workflows` | Workflow SDK for the programs themselves (capability contracts: `Auxilia.Workflows.AiAgent`, `.SourceControl`, `.TaskSource`, `.PullRequestAccess`, `.TestRunner`) |
 | `Auxilia.Messaging` | Message-bus abstraction + RabbitMQ implementation |
 | `Auxilia.AI` | AI session abstraction for agentic workflow steps |
 | `Auxilia.Steering.Codec` | Dependency-free steering wire protocol |

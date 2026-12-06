@@ -85,6 +85,28 @@ public sealed class ExternalIdentityProvisioner(
     }
 
     /// <summary>
+    /// What the directory last said about an identity — its display name and group memberships as
+    /// stored — or null before its first sight. For a credential that does not carry them all (an
+    /// access token without a name or group claim): provisioning from this keeps what is known.
+    /// </summary>
+    public async Task<ExternalIdentity?> FindAsync(string provider, string subject, CancellationToken ct = default)
+    {
+        var principalId = DeterministicGuid.For("principal-external", SubjectKey(provider, subject));
+        if (await principals.ReadAsync(principalId, ct) is not { } principal)
+            return null;
+        IReadOnlyList<string> groups;
+        try
+        {
+            groups = JsonSerializer.Deserialize<List<string>>(principal.DirectoryGroupsJson) ?? [];
+        }
+        catch (JsonException)
+        {
+            groups = [];
+        }
+        return new ExternalIdentity(provider, subject, principal.DisplayName, null, groups);
+    }
+
+    /// <summary>
     /// Reconciles the principal's directory-derived (<see cref="DirectorySource"/>) role assignments to
     /// exactly the set the current token's group claims map to: grants newly-mapped roles and revokes
     /// ones the directory no longer grants. Administered (<c>Direct</c>) and imported assignments are

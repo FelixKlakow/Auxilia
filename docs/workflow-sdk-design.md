@@ -499,7 +499,14 @@ operator permission forms. Session semantics on top of the channel (2026-07-27):
   without the operator writing: the session engine runs the channel with a `SessionIdlePolicy`
   and reports every agent chat entry and plan revision as activity. The reason
   (`completed`/`ended`/`idle-timeout`/`halted`/`failed`) goes to `session-ended` and, through
-  `IRunOutcome`, to the run's final status.
+  `IRunOutcome`, to the run's final status. A single-turn session runs the same clock but only
+  ever waits on a question: one left open that long is declined (and every later one at once),
+  and the session ends with its turn.
+- **Packages** — the SDK is on nuget.org, versioned in lockstep with the client libraries:
+  `Auxilia.Workflows` (with `Auxilia.Messaging`, `Auxilia.AI`, `Auxilia.Steering.Codec`) and the
+  capability contracts `Auxilia.Workflows.AiAgent`, `.SourceControl`, `.TaskSource`,
+  `.PullRequestAccess`, `.TestRunner`. A workflow image built outside this repository references
+  them like any package; the slot providers behind the contracts are delivered by the runner.
 
 Both agent providers offer the full loop: Claude over the CLI's stdio control protocol,
 Copilot via `CopilotSdkAgent` (GitHub.Copilot.SDK session protocol, opt-in per connector

@@ -1,4 +1,5 @@
-# Packs and publishes the client-library packages to nuget.org via TRUSTED PUBLISHING:
+# Packs and publishes the library packages — the client libraries and the workflow SDK — to
+# nuget.org via TRUSTED PUBLISHING:
 # no long-lived API key — the job authenticates with its GitHub OIDC token and NuGet/login
 # exchanges it for a short-lived key. Registered on nuget.org under Trusted
 # Publishing as: package owner FelixK, repository owner FelixKlakow,
@@ -26,12 +27,15 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Pack the client libraries
+      # The client libraries (what a product calling the Core references) and the workflow SDK
+      # with its capability contracts (what a workflow image is built from). One version, in
+      # lockstep: a package depends on its siblings at exactly the version it was packed with.
+      - name: Pack the libraries
         run: |
-          dotnet pack Source/Libraries/Auxilia.Core.Contracts/Auxilia.Core.Contracts.csproj  -c Release -o packages
-          dotnet pack Source/Libraries/Auxilia.Core.Client/Auxilia.Core.Client.csproj        -c Release -o packages
-          dotnet pack Source/Libraries/Auxilia.Workflows.Client/Auxilia.Workflows.Client.csproj -c Release -o packages
-          dotnet pack Source/Libraries/Auxilia.Steering.Codec/Auxilia.Steering.Codec.csproj    -c Release -o packages
+          for library in             Auxilia.Core.Contracts Auxilia.Core.Client Auxilia.Workflows.Client Auxilia.Steering.Codec             Auxilia.Messaging Auxilia.AI Auxilia.Workflows             Auxilia.Workflows.AiAgent Auxilia.Workflows.SourceControl Auxilia.Workflows.TaskSource             Auxilia.Workflows.PullRequestAccess Auxilia.Workflows.TestRunner
+          do
+            dotnet pack "Source/Libraries/$library/$library.csproj" -c Release -o packages
+          done
 
       - name: NuGet login (Trusted Publishing)
         uses: NuGet/login@v1

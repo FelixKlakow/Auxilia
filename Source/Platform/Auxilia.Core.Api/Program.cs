@@ -2021,11 +2021,12 @@ app.MapPost("/api/connectors", async (
 
 // Reads are visibility-filtered like configurations: connector managers see everything; everyone
 // else sees company connectors plus personal ones they own or were granted (principal/group/AD-group).
+// ?mine=true narrows to the caller's own.
 app.MapGet("/api/connectors", async (
         string? providerType, HttpContext http, ConnectorService svc, CancellationToken ct,
-        int skip = 0, int take = 50) =>
+        int skip = 0, int take = 50, bool mine = false) =>
     Results.Ok(await svc.QueryAsync(
-        new ConnectorQuery(providerType, skip, take == 0 ? 50 : take),
+        new ConnectorQuery(providerType, skip, take == 0 ? 50 : take) { OwnedByCaller = mine },
         ConnectorViewerOf(http.User), ct)))
     .RequireAuthorization();
 

@@ -97,6 +97,10 @@ public sealed class ConnectorService(
         if (!string.IsNullOrWhiteSpace(query.ProviderType))
             all = all.Where(c =>
                 string.Equals(c.ProviderType, query.ProviderType, StringComparison.OrdinalIgnoreCase));
+        if (query.OwnedByCaller)
+            all = all.Where(c =>
+                c.Scope == ResourceScope.Personal
+                && viewer.PrincipalId is { } caller && c.OwnerPrincipalId == caller);
 
         var visible = new List<CoreConnectorRecord>();
         foreach (var record in all)

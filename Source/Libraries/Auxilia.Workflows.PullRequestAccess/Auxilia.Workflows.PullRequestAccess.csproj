@@ -4,6 +4,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Label="Packaging">
+    <PackageId>Auxilia.Workflows.PullRequestAccess</PackageId>
+    <Version>0.7.0</Version>
+    <Authors>Felix Klakow</Authors>
+    <Description>The pull-request contracts of the Auxilia workflow SDK: RequiresPullRequestAccess, the IPullRequestAccess capability, its policy guard and MCP tools. Reference it from a workflow that reads or reviews pull requests.</Description>
+    <RepositoryUrl>https://github.com/FelixKlakow/Auxilia</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/FelixKlakow/Auxilia</PackageProjectUrl>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>auxilia;workflow;sdk;pull-requests;code-review</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\..\LICENSE" Pack="true" PackagePath="" Visible="false" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.0.0" />
   </ItemGroup>

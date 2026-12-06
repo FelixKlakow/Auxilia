@@ -27,14 +27,14 @@ public sealed record AgentSessionContext(
     /// </summary>
     public bool MultiTurn { get; init; }
 
-    /// <summary>The run input naming a multi-turn session's idle timeout, in minutes.</summary>
+    /// <summary>The run input naming a session's idle timeout, in minutes.</summary>
     public const string IdleTimeoutInput = "idle-timeout";
 
     /// <summary>
-    /// How long a multi-turn session waits for the operator's next turn (or an answer) before it
-    /// ends by itself as if the operator had sent <c>end</c>: the <see cref="IdleTimeoutInput"/>
-    /// run input, capped by the platform's <see cref="WorkflowLimits.MaxIdle"/> — which is also
-    /// the timeout of a run that sets none.
+    /// How long a session waits for its operator — a multi-turn one for the next turn or an answer,
+    /// a single-turn one for an answer — before it ends by itself as if the operator had sent
+    /// <c>end</c>: the <see cref="IdleTimeoutInput"/> run input, capped by the platform's
+    /// <see cref="WorkflowLimits.MaxIdle"/> — which is also the timeout of a run that sets none.
     /// </summary>
     public TimeSpan IdleTimeout { get; init; } = WorkflowLimits.DefaultMaxIdle;
 

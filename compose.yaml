@@ -68,6 +68,14 @@ services:
       Governance__BootstrapAdminPassword: ${AUXILIA_ADMIN_PASSWORD:-}
       # Optional: an OTLP collector (gRPC) for traces and metrics — callers' traces continue here.
       Otlp__Endpoint: ${AUXILIA_OTLP_ENDPOINT:-}
+      # Optional: people's directory (Entra ID) access tokens as API credentials — a product
+      # calls the Core as its signed-in user (docs/steering-client-integration.md §9).
+      Oidc__Authority: ${AUXILIA_OIDC_AUTHORITY:-}
+      Oidc__ClientId: ${AUXILIA_OIDC_CLIENT_ID:-}
+      Oidc__Api__Enabled: ${AUXILIA_OIDC_API_ENABLED:-false}
+      Oidc__Api__RequiredScope: ${AUXILIA_OIDC_API_SCOPE:-}
+      Oidc__Api__AllowedClients__0: ${AUXILIA_OIDC_API_CLIENT:-}
+      Oidc__Api__TokensCarryGroups: ${AUXILIA_OIDC_API_TOKENS_CARRY_GROUPS:-false}
     volumes:
       - core-data:/data
       - artifacts:/artifacts

@@ -93,9 +93,9 @@ public static class CopilotWorkflow
             })
             .RequiresInput(new WorkflowInputDescriptor(
                 AgentSessionContext.IdleTimeoutInput, "Idle timeout (minutes)", Required: false,
-                Description: "Multi-turn only: when nobody writes for this long — no next "
-                             + "instruction after a turn, no answer to an open question — the "
-                             + "session ends by itself, as if you had ended it. Capped by the "
+                Description: "When nobody writes for this long — no answer to an open question "
+                             + "and, in a multi-turn session, no next instruction after a turn — "
+                             + "the session ends by itself, as if you had ended it. Capped by the "
                              + "platform's maximum, which also applies when this is empty.")
             {
                 Kind = "Number"

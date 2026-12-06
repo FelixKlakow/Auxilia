@@ -58,4 +58,12 @@ public sealed record Connector(
 public sealed record ConnectorQuery(
     string? ProviderType = null,
     int Skip = 0,
-    int Take = 50);
+    int Take = 50)
+{
+    /// <summary>
+    /// Only the caller's own connectors — the personal ones they created — leaving out company
+    /// connectors and those merely shared with them: with <see cref="ProviderType"/>, how a client
+    /// finds the account a person connected for a provider.
+    /// </summary>
+    public bool OwnedByCaller { get; init; }
+}

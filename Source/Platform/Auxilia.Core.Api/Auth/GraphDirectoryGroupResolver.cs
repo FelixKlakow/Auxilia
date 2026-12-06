@@ -16,6 +16,8 @@ public sealed class GraphDirectoryGroupResolver(
 {
     private const string MemberGroupsUrl = "https://graph.microsoft.com/v1.0/me/getMemberGroups";
 
+    public string? DelegatedResource => "https://graph.microsoft.com";
+
     public async Task<IReadOnlyList<string>> GetGroupIdsAsync(
         string subject, string? accessToken, CancellationToken ct = default)
     {

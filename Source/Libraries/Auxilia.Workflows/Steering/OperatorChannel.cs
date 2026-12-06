@@ -37,11 +37,13 @@ public sealed record OperatorAnswer(string QuestionId, IReadOnlyList<string> Sel
 public sealed record OperatorSetting(string Key, string Value);
 
 /// <summary>
-/// How long a turn-based session may wait for its operator before it ends by itself, as if the
-/// operator had sent <c>end</c> (reason <see cref="SessionEndReasons.IdleTimeout"/>). The session
-/// waits after a turn ended (<see cref="OperatorChannel.PublishTurnEndedAsync"/>), from its start
+/// How long a session may wait for its operator before it ends by itself, as if the operator
+/// had sent <c>end</c> (reason <see cref="SessionEndReasons.IdleTimeout"/>). The session waits
+/// after a turn ended (<see cref="OperatorChannel.PublishTurnEndedAsync"/>), from its start
 /// when it has no first instruction (<paramref name="AwaitingFirstTurn"/>), and while a question
-/// to the operator is open; any input from the operator restarts the clock.
+/// to the operator is open; any input from the operator restarts the clock. A session that
+/// never announces a turn's end — a single-turn one — therefore waits on its questions only:
+/// one left open that long is declined, and so is every later one.
 /// </summary>
 public sealed record SessionIdlePolicy(TimeSpan Timeout, bool AwaitingFirstTurn = false, TimeProvider? Time = null);
 
